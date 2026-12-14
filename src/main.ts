@@ -113,7 +113,7 @@ function add_checkboxes(table: HTMLTableElement, on_change: CellChange): void {
     const cells = rows[row_index].cells;
     for (let cell_index = 0; cell_index < cells.length; cell_index++) {
       const cell = cells[cell_index];
-      if (cell.querySelector(".table-checkboxes-input")) {
+      if (cell.querySelector(".md-table-checkboxes-input")) {
         continue;
       }
 
@@ -141,7 +141,7 @@ function add_checkboxes(table: HTMLTableElement, on_change: CellChange): void {
           const input = cell.ownerDocument.createElement("input");
           input.type = "checkbox";
           input.checked = match[1] !== " ";
-          input.className = "task-list-item-checkbox table-checkboxes-input";
+          input.className = "task-list-item-checkbox md-table-checkboxes-input";
           input.dataset.token = match[0];
           input.setAttribute("aria-label", input.checked ? "Mark as incomplete" : "Mark as complete");
           const old_token = match[0];
@@ -396,7 +396,7 @@ class LiveTableView {
 
   private restore(): void {
     this.observer.disconnect();
-    const controls = this.view.contentDOM.querySelectorAll<HTMLInputElement>(".table-checkboxes-input");
+    const controls = this.view.contentDOM.querySelectorAll<HTMLInputElement>(".md-table-checkboxes-input");
     for (const control of controls) {
       control.replaceWith(control.dataset.token ?? "");
     }

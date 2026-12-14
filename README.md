@@ -23,7 +23,7 @@ On Windows, use `py -3 build.py` for the second command.
 
 ## Install
 
-1. Copy the files from `build/table-checkboxes-1.1.1/` into `<vault>/.obsidian/plugins/table-checkboxes/`.
+1. Copy the files from `build/md-table-checkboxes-1.1.1/` into `<vault>/.obsidian/plugins/md-table-checkboxes/`.
 2. In Obsidian, open **Settings → Community plugins** and turn on **Table Checkboxes**.
 
 When the plugin is in the Obsidian Community plugins store, you can install it from there.

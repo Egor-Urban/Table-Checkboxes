@@ -15,13 +15,13 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parent
 BUILD_DIR = PROJECT_DIR / "build"
 PLUGIN_DIR = PROJECT_DIR / "src" / "plugin"
-PLUGIN_ID = "table-checkboxes"
+PLUGIN_ID = "md-table-checkboxes"
 VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 
 
 
 def get_version():
-    manifest = json.loads((PLUGIN_DIR / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((PROJECT_DIR / "manifest.json").read_text(encoding="utf-8"))
     package = json.loads((PROJECT_DIR / "package.json").read_text(encoding="utf-8"))
     version = manifest.get("version")
     if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
@@ -60,13 +60,13 @@ def main():
     subprocess.run([npm_path, "run", "check"], cwd=PROJECT_DIR, check=True)
 
     BUILD_DIR.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".table-checkboxes-", dir=BUILD_DIR) as temporary:
+    with tempfile.TemporaryDirectory(prefix=".md-table-checkboxes-", dir=BUILD_DIR) as temporary:
         ready = Path(temporary) / target.name
         ready.mkdir()
         command = [node_path, "esbuild.config.mjs", str(ready / "main.js")]
         subprocess.run(command, cwd=PROJECT_DIR, check=True)
 
-        sources = (PLUGIN_DIR / "manifest.json", PLUGIN_DIR / "styles.css", PROJECT_DIR / "LICENSE")
+        sources = (PROJECT_DIR / "manifest.json", PLUGIN_DIR / "styles.css", PROJECT_DIR / "LICENSE")
         for source in sources:
             if source.is_symlink():
                 raise ValueError("Build source must not be a link")
