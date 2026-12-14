@@ -1,6 +1,6 @@
 # ./build.py
 
-# Version: 1.1.0
+# Version: 1.1.1
 # Project: Table Checkboxes
 # License: Not specified
 # Developer: Egor Urban

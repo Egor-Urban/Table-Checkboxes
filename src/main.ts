@@ -1,7 +1,7 @@
 // ./src/main.ts
 
 /*
-Version: 1.1.0
+Version: 1.1.1
 Project: Table Checkboxes
 Developer: Egor Urban
 */
@@ -14,8 +14,8 @@ const SEPARATOR_PATTERN = /^\s*:?-{3,}:?\s*$/;
 
 type CellRange = { from: number; to: number };
 type CellChange = (row_index: number, cell_index: number, token_index: number, old_token: string) => void;
-type InternalMenuItem = MenuItem & { titleEl?: HTMLElement; submenu?: InternalMenu; disabled?: boolean };
-type InternalMenu = Menu & { items?: InternalMenuItem[] };
+type InternalMenuItem = MenuItem & { section?: string; iconEl?: HTMLElement; setSubmenu?(): Menu };
+type InternalMenu = Menu & { items?: InternalMenuItem[]; submenuConfigs?: Record<string, { disabled?: boolean }> };
 
 
 
@@ -194,8 +194,9 @@ function find_live_header(view: EditorView, table: HTMLTableElement): number | n
 function insert_task_list(cell: HTMLTableCellElement): void {
   const table = cell.closest("table");
   const row = cell.closest("tr");
-  const view = EditorView.findFromDOM(cell);
-  if (!table || !row || !view || !cell.isConnected) {
+  const editor = table?.closest<HTMLElement>(".cm-editor");
+  const view = editor ? EditorView.findFromDOM(editor) : null;
+  if (!table || !row || !view || view.state.readOnly || !cell.isConnected) {
     return;
   }
 
@@ -229,29 +230,40 @@ function insert_task_list(cell: HTMLTableCellElement): void {
 }
 
 
-function enable_task_menu(menu: Menu, cell: HTMLTableCellElement): void {
-  const items = (menu as InternalMenu).items;
-  if (!items) {
-    return;
-  }
-
-  for (const item of items) {
-    const children = item.submenu?.items;
-    const title = item.titleEl?.textContent?.trim();
-    if (!children || (title !== "Paragraph" && !(item.disabled && children.length >= 10))) {
-      continue;
+function enable_task_menu(menu: Menu, cell: HTMLTableCellElement) {
+  const internal_menu = menu as InternalMenu;
+  const paragraph = internal_menu.submenuConfigs?.["selection.paragraph"];
+  if (paragraph) {
+    const paragraph_items = internal_menu.items?.filter((item) => item.section?.startsWith("selection.paragraph.")) ?? [];
+    const task = paragraph_items.find((item) => item.section === "selection.paragraph.list" && item.iconEl?.querySelector(".lucide-check-square, .lucide-square-check"));
+    if (!task) {
+      return false;
     }
 
-    const task_item = children.find((child) => child.titleEl?.textContent?.trim() === "Task list") ?? children[2];
-    if (!task_item) {
-      return;
+    paragraph.disabled = false;
+    for (const item of paragraph_items) {
+      item.setDisabled(item !== task);
     }
+    task.onClick(() => insert_task_list(cell));
 
-    item.setDisabled(false);
-    task_item.setDisabled(false).onClick(() => insert_task_list(cell));
-
-    return;
+    return true;
   }
+
+  if (!internal_menu.items?.some((item) => item.section === "table")) {
+    return false;
+  }
+
+  menu.addItem((item) => {
+    const submenu = (item as InternalMenuItem).setSubmenu?.();
+    if (submenu) {
+      item.setTitle("Paragraph").setIcon("lucide-pilcrow").setSection("table");
+      submenu.addItem((task) => task.setTitle("Task list").setIcon("lucide-check-square").onClick(() => insert_task_list(cell)));
+    } else {
+      item.setTitle("Task list").setIcon("lucide-check-square").setSection("table").onClick(() => insert_task_list(cell));
+    }
+  });
+
+  return true;
 }
 
 
@@ -420,7 +432,7 @@ export default class TableCheckboxesPlugin extends Plugin {
 
     this.registerDomEvent(this.app.workspace.containerEl, "contextmenu", (event) => {
       const target = event.target;
-      const cell = target instanceof Element ? target.closest<HTMLTableCellElement>(".markdown-source-view.is-live-preview table td, .markdown-source-view.is-live-preview table th") : null;
+      const cell = (target as Element | null)?.closest?.<HTMLTableCellElement>(".markdown-source-view.is-live-preview .cm-table-widget :is(td, th)") ?? null;
       pending_cell = cell;
       pending_time = Date.now();
     }, true);
@@ -430,8 +442,10 @@ export default class TableCheckboxesPlugin extends Plugin {
         return;
       }
 
-      enable_task_menu(menu, pending_cell);
-      changed_menus.add(menu);
+      if (enable_task_menu(menu, pending_cell)) {
+        changed_menus.add(menu);
+        pending_cell = null;
+      }
     };
 
     Menu.prototype.showAtMouseEvent = function (event) {
