@@ -1,7 +1,6 @@
 # ./.gitignore
 
 node_modules/
-main.js
 build/
 .venv/
 *.log

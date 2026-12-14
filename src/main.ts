@@ -3,6 +3,7 @@
 /*
 Version: 1.1.1
 Project: Table Checkboxes
+License: MIT
 Developer: Egor Urban
 */
 

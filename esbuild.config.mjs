@@ -2,10 +2,15 @@
 
 import esbuild from "esbuild";
 
+const outfile = process.argv[2];
+if (!outfile) {
+  throw new Error("Run python3 build.py to build the plugin.");
+}
+
 await esbuild.build({
   entryPoints: ["src/main.ts"],
   bundle: true,
-  outfile: "main.js",
+  outfile,
   format: "cjs",
   platform: "browser",
   target: "es2020",
