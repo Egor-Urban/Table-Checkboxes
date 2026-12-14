@@ -1,20 +1,21 @@
 // ./src/main.ts
 
 /*
-Version: 0.1.0
+Version: 1.1.0
 Project: Table Checkboxes
-License: Not specified
 Developer: Egor Urban
 */
 
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
-import { MarkdownPostProcessorContext, Plugin, TFile } from "obsidian";
+import { MarkdownPostProcessorContext, Menu, MenuItem, Plugin, TFile } from "obsidian";
 
 const CHECKBOX_PATTERN = /- \[([ xX])\]/g;
 const SEPARATOR_PATTERN = /^\s*:?-{3,}:?\s*$/;
 
 type CellRange = { from: number; to: number };
 type CellChange = (row_index: number, cell_index: number, token_index: number, old_token: string) => void;
+type InternalMenuItem = MenuItem & { titleEl?: HTMLElement; submenu?: InternalMenu; disabled?: boolean };
+type InternalMenu = Menu & { items?: InternalMenuItem[] };
 
 
 
@@ -190,6 +191,70 @@ function find_live_header(view: EditorView, table: HTMLTableElement): number | n
 }
 
 
+function insert_task_list(cell: HTMLTableCellElement): void {
+  const table = cell.closest("table");
+  const row = cell.closest("tr");
+  const view = EditorView.findFromDOM(cell);
+  if (!table || !row || !view || !cell.isConnected) {
+    return;
+  }
+
+  const header = find_live_header(view, table);
+  const row_index = Array.from(table.rows).indexOf(row);
+  if (header === null || row_index < 0) {
+    return;
+  }
+
+  const row_offset = row_index === 0 ? 0 : row_index + 1;
+  const line_number = header + row_offset + 1;
+  if (line_number > view.state.doc.lines) {
+    return;
+  }
+
+  const line = view.state.doc.line(line_number);
+  const source_cell = get_cells(line.text)[cell.cellIndex];
+  if (!source_cell) {
+    return;
+  }
+
+  const cell_text = line.text.slice(source_cell.from, source_cell.to);
+  if (/^\s*- \[[ xX]\]/.test(cell_text)) {
+    return;
+  }
+
+  const leading_space = cell_text.match(/^\s*/)?.[0].length ?? 0;
+  const position = line.from + source_cell.from + leading_space;
+  const marker = cell_text.trim() ? "- [ ] " : "- [ ]";
+  view.dispatch({ changes: { from: position, insert: marker } });
+}
+
+
+function enable_task_menu(menu: Menu, cell: HTMLTableCellElement): void {
+  const items = (menu as InternalMenu).items;
+  if (!items) {
+    return;
+  }
+
+  for (const item of items) {
+    const children = item.submenu?.items;
+    const title = item.titleEl?.textContent?.trim();
+    if (!children || (title !== "Paragraph" && !(item.disabled && children.length >= 10))) {
+      continue;
+    }
+
+    const task_item = children.find((child) => child.titleEl?.textContent?.trim() === "Task list") ?? children[2];
+    if (!task_item) {
+      return;
+    }
+
+    item.setDisabled(false);
+    task_item.setDisabled(false).onClick(() => insert_task_list(cell));
+
+    return;
+  }
+}
+
+
 function process_reading(table: HTMLTableElement, table_index: number, context: MarkdownPostProcessorContext, plugin: Plugin): void {
   const section = context.getSectionInfo(table);
   if (!section) {
@@ -330,6 +395,7 @@ class LiveTableView {
 
 export default class TableCheckboxesPlugin extends Plugin {
   onload(): void {
+    this.register_table_menu();
     this.registerEditorExtension(ViewPlugin.fromClass(LiveTableView));
     this.registerMarkdownPostProcessor((element, context) => {
       if (element.closest(".markdown-source-view")) {
@@ -339,6 +405,56 @@ export default class TableCheckboxesPlugin extends Plugin {
       const tables = element.querySelectorAll<HTMLTableElement>("table");
       for (let table_index = 0; table_index < tables.length; table_index++) {
         process_reading(tables[table_index], table_index, context, this);
+      }
+    });
+  }
+
+
+  private register_table_menu(): void {
+    let active = true;
+    let pending_cell: HTMLTableCellElement | null = null;
+    let pending_time = 0;
+    const changed_menus = new WeakSet<Menu>();
+    const original_mouse = Menu.prototype.showAtMouseEvent;
+    const original_position = Menu.prototype.showAtPosition;
+
+    this.registerDomEvent(this.app.workspace.containerEl, "contextmenu", (event) => {
+      const target = event.target;
+      const cell = target instanceof Element ? target.closest<HTMLTableCellElement>(".markdown-source-view.is-live-preview table td, .markdown-source-view.is-live-preview table th") : null;
+      pending_cell = cell;
+      pending_time = Date.now();
+    }, true);
+
+    const prepare_menu = (menu: Menu) => {
+      if (!active || changed_menus.has(menu) || !pending_cell || Date.now() - pending_time > 1000) {
+        return;
+      }
+
+      enable_task_menu(menu, pending_cell);
+      changed_menus.add(menu);
+    };
+
+    Menu.prototype.showAtMouseEvent = function (event) {
+      prepare_menu(this);
+
+      return original_mouse.call(this, event);
+    };
+    const patched_mouse = Menu.prototype.showAtMouseEvent;
+
+    Menu.prototype.showAtPosition = function (position, doc) {
+      prepare_menu(this);
+
+      return original_position.call(this, position, doc);
+    };
+    const patched_position = Menu.prototype.showAtPosition;
+
+    this.register(() => {
+      active = false;
+      if (Menu.prototype.showAtMouseEvent === patched_mouse) {
+        Menu.prototype.showAtMouseEvent = original_mouse;
+      }
+      if (Menu.prototype.showAtPosition === patched_position) {
+        Menu.prototype.showAtPosition = original_position;
       }
     });
   }

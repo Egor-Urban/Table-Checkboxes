@@ -2,5 +2,7 @@
 
 node_modules/
 main.js
+build/
+.venv/
 *.log
 .DS_Store
