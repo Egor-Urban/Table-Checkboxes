@@ -1,0 +1,16 @@
+{
+  "name": "obsidian-table-checkboxes",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@codemirror/view": "^6.38.0",
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.0",
+    "obsidian": "latest",
+    "typescript": "^5.8.0"
+  }
+}

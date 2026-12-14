@@ -1,0 +1,9 @@
+{
+  "id": "table-checkboxes",
+  "name": "Table Checkboxes",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Interactive Markdown checkboxes in table cells in Live Preview and Reading view.",
+  "author": "Egor Urban",
+  "isDesktopOnly": false
+}
