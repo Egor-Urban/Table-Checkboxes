@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "build": "python3 build.py",
+    "build": "npm run check && node esbuild.config.mjs",
     "check": "tsc --noEmit"
   },
   "devDependencies": {

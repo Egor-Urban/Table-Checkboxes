@@ -12,14 +12,12 @@ Table Checkboxes adds clickable checkboxes to tables in Obsidian. They work in L
 
 ## Build
 
-You need Node.js, npm, and Python 3. Run these commands in the project folder:
+You need Node.js and npm. Run these commands in the project folder:
 
 ```sh
 npm ci
-python3 build.py
+npm run build
 ```
-
-On Windows, use `py -3 build.py` for the second command.
 
 ## Install
 

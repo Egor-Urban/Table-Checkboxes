@@ -8,10 +8,11 @@ Developer: Egor Urban
 */
 
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
-import { MarkdownPostProcessorContext, Menu, MenuItem, Plugin, TFile } from "obsidian";
+import { App, Command, Editor, MarkdownPostProcessorContext, Menu, MenuItem, Platform, Plugin, TFile } from "obsidian";
 
 const CHECKBOX_PATTERN = /- \[([ xX])\]/g;
 const SEPARATOR_PATTERN = /^\s*:?-{3,}:?\s*$/;
+const TABLE_CELL_SELECTOR = ".markdown-source-view.is-live-preview .cm-table-widget :is(td, th)";
 
 type CellRange = { from: number; to: number };
 type CellChange = (row_index: number, cell_index: number, token_index: number, old_token: string) => void;
@@ -138,7 +139,7 @@ function add_checkboxes(table: HTMLTableElement, on_change: CellChange): void {
         while ((match = CHECKBOX_PATTERN.exec(text)) !== null) {
           changed = true;
           fragment.append(text.slice(last_index, match.index));
-          const input = cell.ownerDocument.createElement("input");
+          const input = fragment.createEl("input");
           input.type = "checkbox";
           input.checked = match[1] !== " ";
           input.className = "task-list-item-checkbox md-table-checkboxes-input";
@@ -157,7 +158,6 @@ function add_checkboxes(table: HTMLTableElement, on_change: CellChange): void {
             event.stopPropagation();
             on_change(row_index, cell_index, token_index_at_click, old_token);
           });
-          fragment.append(input);
           token_index++;
           last_index = match.index + match[0].length;
         }
@@ -228,6 +228,17 @@ function insert_task_list(cell: HTMLTableCellElement): void {
   const position = line.from + source_cell.from + leading_space;
   const marker = cell_text.trim() ? "- [ ] " : "- [ ]";
   view.dispatch({ changes: { from: position, insert: marker } });
+}
+
+
+function find_editor_cell(editor: Editor) {
+  const internal = editor as Editor & { cm?: EditorView; editorComponent?: { tableCell?: { cm: EditorView } } };
+  const view = internal.editorComponent?.tableCell?.cm ?? internal.cm;
+  if (!view || view.state.readOnly) {
+    return null;
+  }
+
+  return view.dom.closest<HTMLTableCellElement>(TABLE_CELL_SELECTOR);
 }
 
 
@@ -347,7 +358,7 @@ class LiveTableView {
       return;
     }
     this.scheduled = true;
-    requestAnimationFrame(() => {
+    this.view.dom.win.requestAnimationFrame(() => {
       this.scheduled = false;
       this.render();
     });
@@ -408,6 +419,9 @@ class LiveTableView {
 
 export default class TableCheckboxesPlugin extends Plugin {
   onload(): void {
+    if (Platform.isMobile) {
+      this.enable_mobile_task_button();
+    }
     this.register_table_menu();
     this.registerEditorExtension(ViewPlugin.fromClass(LiveTableView));
     this.registerMarkdownPostProcessor((element, context) => {
@@ -423,17 +437,52 @@ export default class TableCheckboxesPlugin extends Plugin {
   }
 
 
+  private enable_mobile_task_button(): void {
+    const app = this.app as App & { commands?: { findCommand(id: string): Command | undefined } };
+    const command = app.commands?.findCommand("editor:toggle-checklist-status");
+    if (!command) {
+      return;
+    }
+
+    const original = Object.getOwnPropertyDescriptor(command, "editorCheckCallback")?.value as Command["editorCheckCallback"];
+    if (!original) {
+      return;
+    }
+
+    // The mobile toolbar uses this command, which is disabled inside table cells.
+    const patched: NonNullable<Command["editorCheckCallback"]> = (checking, editor, info) => {
+      const cell = find_editor_cell(editor);
+      if (!cell) {
+        return original.call(command, checking, editor, info);
+      }
+
+      if (!checking) {
+        insert_task_list(cell);
+      }
+
+      return true;
+    };
+
+    command.editorCheckCallback = patched;
+    this.register(() => {
+      if (command.editorCheckCallback === patched) {
+        command.editorCheckCallback = original;
+      }
+    });
+  }
+
+
   private register_table_menu(): void {
     let active = true;
     let pending_cell: HTMLTableCellElement | null = null;
     let pending_time = 0;
     const changed_menus = new WeakSet<Menu>();
-    const original_mouse = Menu.prototype.showAtMouseEvent;
-    const original_position = Menu.prototype.showAtPosition;
+    const original_mouse = Object.getOwnPropertyDescriptor(Menu.prototype, "showAtMouseEvent")?.value as Menu["showAtMouseEvent"];
+    const original_position = Object.getOwnPropertyDescriptor(Menu.prototype, "showAtPosition")?.value as Menu["showAtPosition"];
 
     this.registerDomEvent(this.app.workspace.containerEl, "contextmenu", (event) => {
       const target = event.target;
-      const cell = (target as Element | null)?.closest?.<HTMLTableCellElement>(".markdown-source-view.is-live-preview .cm-table-widget :is(td, th)") ?? null;
+      const cell = (target as Element | null)?.closest?.<HTMLTableCellElement>(TABLE_CELL_SELECTOR) ?? null;
       pending_cell = cell;
       pending_time = Date.now();
     }, true);
@@ -449,26 +498,25 @@ export default class TableCheckboxesPlugin extends Plugin {
       }
     };
 
-    Menu.prototype.showAtMouseEvent = function (event) {
+    const patched_mouse: Menu["showAtMouseEvent"] = function (this: Menu, event) {
       prepare_menu(this);
 
       return original_mouse.call(this, event);
     };
-    const patched_mouse = Menu.prototype.showAtMouseEvent;
-
-    Menu.prototype.showAtPosition = function (position, doc) {
+    const patched_position: Menu["showAtPosition"] = function (this: Menu, position, doc) {
       prepare_menu(this);
 
       return original_position.call(this, position, doc);
     };
-    const patched_position = Menu.prototype.showAtPosition;
+    Menu.prototype.showAtMouseEvent = patched_mouse;
+    Menu.prototype.showAtPosition = patched_position;
 
     this.register(() => {
       active = false;
-      if (Menu.prototype.showAtMouseEvent === patched_mouse) {
+      if (Object.getOwnPropertyDescriptor(Menu.prototype, "showAtMouseEvent")?.value === patched_mouse) {
         Menu.prototype.showAtMouseEvent = original_mouse;
       }
-      if (Menu.prototype.showAtPosition === patched_position) {
+      if (Object.getOwnPropertyDescriptor(Menu.prototype, "showAtPosition")?.value === patched_position) {
         Menu.prototype.showAtPosition = original_position;
       }
     });
