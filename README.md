@@ -6,7 +6,7 @@ Table Checkboxes adds clickable checkboxes to tables in Obsidian. They work in L
 
 ![Checkboxes in an Obsidian table and the Task list menu](assets/screenshot.png)
 
-- **Version** 1.1.1
+- **Version** 1.1.2
 - **Developer** Egor Urban
 - **License** [MIT](LICENSE)
 
@@ -21,7 +21,7 @@ npm run build
 
 ## Install
 
-1. Copy the files from `build/md-table-checkboxes-1.1.1/` into `<vault>/.obsidian/plugins/md-table-checkboxes/`.
+1. Copy the files from `build/md-table-checkboxes-1.1.2/` into `<vault>/.obsidian/plugins/md-table-checkboxes/`.
 2. In Obsidian, open **Settings → Community plugins** and turn on **Table Checkboxes**.
 
 When the plugin is in the Obsidian Community plugins store, you can install it from there.
